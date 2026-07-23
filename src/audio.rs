@@ -134,9 +134,7 @@ fn decode_wav_samples<R: std::io::Read>(reader: WavReader<R>) -> Result<(Vec<f32
             reader
                 .into_samples::<i32>()
                 .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|e| {
-                    Qwen3TTSError::Audio(format!("Failed to decode WAV samples: {}", e))
-                })?
+                .map_err(|e| Qwen3TTSError::Audio(format!("Failed to decode WAV samples: {}", e)))?
                 .into_iter()
                 .map(|s| s as f32 / max_val)
                 .collect()

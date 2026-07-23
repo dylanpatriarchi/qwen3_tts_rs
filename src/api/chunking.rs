@@ -208,7 +208,8 @@ mod tests {
 
     #[test]
     fn test_three_chunks_comma_then_sentences() {
-        let text = "Hello there, this is a streaming test. The quick brown fox jumps over the lazy dog.";
+        let text =
+            "Hello there, this is a streaming test. The quick brown fox jumps over the lazy dog.";
         let chunks = chunk_text_streaming(text, 60, 400);
         assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[0], "Hello there,");
@@ -260,8 +261,8 @@ mod tests {
         // Repeats a sentence dense with multi-byte characters well past
         // first_max/rest_max so that naive byte-offset slicing would land
         // mid-codepoint.
-        let text = "Café société — naïveté résumé, déjà vu exposé; crème brûlée entrée à côté."
-            .repeat(8);
+        let text =
+            "Café société — naïveté résumé, déjà vu exposé; crème brûlée entrée à côté.".repeat(8);
         let chunks = chunk_text_streaming(&text, 60, 400);
         assert!(!chunks.is_empty());
         for chunk in &chunks {
