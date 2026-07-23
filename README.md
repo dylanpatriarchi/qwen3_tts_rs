@@ -1,7 +1,7 @@
 # Qwen3 TTS - Rust CLI tools
 
 [![Crates.io](https://img.shields.io/crates/v/qwen3-tts-rs.svg)](https://crates.io/crates/qwen3-tts-rs)
-[![License](https://img.shields.io/crates/l/qwen3-tts-rs.svg)](https://github.com/second-state/qwen3_tts_rs/blob/main/LICENSE)
+[![License](https://img.shields.io/crates/l/qwen3-tts-rs.svg)](https://github.com/dylanpatriarchi/qwen3_tts_rs/blob/main/LICENSE)
 
 A Rust implementation of the Qwen3 Text-to-Speech (TTS) model inference. Provides three cross-platform CLI tools suitable for agentic skills for AI agents and bots.
 
@@ -14,14 +14,14 @@ Supports two backends: **libtorch** (via the `tch` crate, cross-platform with op
 Learn more:
 * [A Rust implementation / CLI](https://github.com/second-state/qwen3_asr_rs) for Qwen3's ASR (Automatic Speech Recognition or Speech-to-Text) models
 * An OpenAI compatible [API server for audio / speech](https://github.com/second-state/qwen3_audio_api/tree/main/rust)
-* An OpenClaw SKILL for voice generation. Copy and Paste to your lobster to [install it](https://raw.githubusercontent.com/second-state/qwen3_tts_rs/refs/heads/main/skills/install.md)
+* An OpenClaw SKILL for voice generation. Copy and Paste to your lobster to [install it](https://raw.githubusercontent.com/dylanpatriarchi/qwen3_tts_rs/refs/heads/main/skills/install.md)
 
 ## Quick Start
 
 Install binaries, models, and reference audio for your platform:
 
 ```bash
-curl -sSf https://raw.githubusercontent.com/second-state/qwen3_tts_rs/main/install.sh | bash
+curl -sSf https://raw.githubusercontent.com/dylanpatriarchi/qwen3_tts_rs/main/install.sh | bash
 cd qwen3_tts_rs
 ```
 
@@ -214,7 +214,7 @@ Requires Apple Silicon Mac, Xcode, and CMake.
 
 ```bash
 brew install cmake
-git clone https://github.com/second-state/qwen3_tts_rs.git
+git clone https://github.com/dylanpatriarchi/qwen3_tts_rs.git
 cd qwen3_tts_rs
 git submodule update --init --recursive
 cargo build --release --no-default-features --features mlx
@@ -248,7 +248,7 @@ tar xzf libtorch-cxx11-abi-aarch64-cuda12.6-2.7.1.tar.gz
 export LIBTORCH=$(pwd)/libtorch
 export LIBTORCH_BYPASS_VERSION_CHECK=1
 
-git clone https://github.com/second-state/qwen3_tts_rs.git
+git clone https://github.com/dylanpatriarchi/qwen3_tts_rs.git
 cd qwen3_tts_rs
 cargo build --release
 ```
