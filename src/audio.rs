@@ -108,24 +108,34 @@ fn decode_base64_to_bytes(b64: &str) -> Result<Vec<u8>> {
     BASE64_STANDARD.decode(data).map_err(Qwen3TTSError::Base64)
 }
 
-/// Load audio from a WAV file path.
-pub fn load_wav_file(path: &str) -> Result<(Vec<f32>, u32)> {
-    let reader = WavReader::open(path)
-        .map_err(|e| Qwen3TTSError::Audio(format!("Failed to open WAV file: {}", e)))?;
-
+/// Decode all samples from an open WAV reader into mono `f32` samples.
+///
+/// Rejects channel counts other than mono/stereo, propagates per-sample
+/// decode errors instead of silently dropping them (a dropped sample
+/// desyncs the rest of the buffer), and rejects zero-length audio.
+fn decode_wav_samples<R: std::io::Read>(reader: WavReader<R>) -> Result<(Vec<f32>, u32)> {
     let spec = reader.spec();
     let sample_rate = spec.sample_rate;
+
+    if spec.channels == 0 || spec.channels > 2 {
+        return Err(Qwen3TTSError::Audio(format!(
+            "Unsupported channel count: {} (only mono and stereo WAV are supported)",
+            spec.channels
+        )));
+    }
 
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Float => reader
             .into_samples::<f32>()
-            .filter_map(|s| s.ok())
-            .collect(),
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|e| Qwen3TTSError::Audio(format!("Failed to decode WAV samples: {}", e)))?,
         hound::SampleFormat::Int => {
             let max_val = (1 << (spec.bits_per_sample - 1)) as f32;
             reader
                 .into_samples::<i32>()
-                .filter_map(|s| s.ok())
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|e| Qwen3TTSError::Audio(format!("Failed to decode WAV samples: {}", e)))?
+                .into_iter()
                 .map(|s| s as f32 / max_val)
                 .collect()
         }
@@ -141,7 +151,20 @@ pub fn load_wav_file(path: &str) -> Result<(Vec<f32>, u32)> {
         samples
     };
 
+    if samples.is_empty() {
+        return Err(Qwen3TTSError::Audio(
+            "WAV audio contains no samples".to_string(),
+        ));
+    }
+
     Ok((samples, sample_rate))
+}
+
+/// Load audio from a WAV file path.
+pub fn load_wav_file(path: &str) -> Result<(Vec<f32>, u32)> {
+    let reader = WavReader::open(path)
+        .map_err(|e| Qwen3TTSError::Audio(format!("Failed to open WAV file: {}", e)))?;
+    decode_wav_samples(reader)
 }
 
 /// Load audio from WAV bytes.
@@ -149,36 +172,7 @@ pub fn load_wav_bytes(bytes: &[u8]) -> Result<(Vec<f32>, u32)> {
     let cursor = Cursor::new(bytes);
     let reader = WavReader::new(cursor)
         .map_err(|e| Qwen3TTSError::Audio(format!("Failed to parse WAV data: {}", e)))?;
-
-    let spec = reader.spec();
-    let sample_rate = spec.sample_rate;
-
-    let samples: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => reader
-            .into_samples::<f32>()
-            .filter_map(|s| s.ok())
-            .collect(),
-        hound::SampleFormat::Int => {
-            let max_val = (1 << (spec.bits_per_sample - 1)) as f32;
-            reader
-                .into_samples::<i32>()
-                .filter_map(|s| s.ok())
-                .map(|s| s as f32 / max_val)
-                .collect()
-        }
-    };
-
-    // Convert stereo to mono if necessary
-    let samples = if spec.channels == 2 {
-        samples
-            .chunks(2)
-            .map(|chunk| (chunk[0] + chunk.get(1).copied().unwrap_or(chunk[0])) / 2.0)
-            .collect()
-    } else {
-        samples
-    };
-
-    Ok((samples, sample_rate))
+    decode_wav_samples(reader)
 }
 
 /// Fetch audio from a URL.
@@ -382,5 +376,55 @@ mod tests {
         normalize_audio(&mut samples);
         assert!((samples[1] - (-1.0)).abs() < 1e-6);
         assert!((samples[0] - 0.5).abs() < 1e-6);
+    }
+
+    fn write_wav_bytes_with_channels(samples_per_channel: &[f32], channels: u16) -> Vec<u8> {
+        let spec = WavSpec {
+            channels,
+            sample_rate: 24000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut writer = WavWriter::new(&mut buffer, spec).unwrap();
+            for &s in samples_per_channel {
+                let scaled = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
+                for _ in 0..channels {
+                    writer.write_sample(scaled).unwrap();
+                }
+            }
+            writer.finalize().unwrap();
+        }
+        buffer.into_inner()
+    }
+
+    #[test]
+    fn test_load_wav_bytes_mono_roundtrip() {
+        let bytes = write_wav_bytes(&[0.5, -0.5, 0.25], 24000).unwrap();
+        let (samples, sr) = load_wav_bytes(&bytes).unwrap();
+        assert_eq!(sr, 24000);
+        assert_eq!(samples.len(), 3);
+    }
+
+    #[test]
+    fn test_load_wav_bytes_rejects_empty_audio() {
+        let bytes = write_wav_bytes(&[], 24000).unwrap();
+        let err = load_wav_bytes(&bytes);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_load_wav_bytes_rejects_unsupported_channel_count() {
+        let bytes = write_wav_bytes_with_channels(&[0.1, 0.2, 0.3], 3);
+        let err = load_wav_bytes(&bytes);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_load_wav_bytes_downmixes_stereo() {
+        let bytes = write_wav_bytes_with_channels(&[0.5, -0.5], 2);
+        let (samples, _) = load_wav_bytes(&bytes).unwrap();
+        assert_eq!(samples.len(), 2);
     }
 }

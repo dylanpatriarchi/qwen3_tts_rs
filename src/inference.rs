@@ -12,10 +12,10 @@
 use crate::config::{Qwen3TTSConfig, TalkerCodePredictorConfig, TalkerConfig};
 use crate::error::{Qwen3TTSError, Result};
 use crate::layers::{Linear, RMSNorm, RotaryEmbedding, TransformerLayer};
+use crate::tensor::{DType, Device, Tensor};
 use crate::vocoder::{load_vocoder_weights, Vocoder, VocoderConfig};
 use std::collections::HashMap;
 use std::path::Path;
-use crate::tensor::{Tensor, Device, DType};
 use tokenizers::Tokenizer;
 
 /// Code predictor sub-transformer for generating codes 1-15 autoregressively.
@@ -1785,13 +1785,5 @@ impl TTSInference {
         );
 
         Ok((waveform, sample_rate))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn test_inference_placeholder() {
-        assert!(true);
     }
 }

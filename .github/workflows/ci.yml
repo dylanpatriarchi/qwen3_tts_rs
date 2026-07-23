@@ -7,6 +7,46 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    name: Lint (fmt, clippy, tests)
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Delete Cargo.lock
+        run: rm -f Cargo.lock
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Download libtorch
+        run: curl -Lo libtorch.tar.gz "https://github.com/second-state/libtorch-releases/releases/download/v2.7.1/libtorch-cxx11-abi-x86_64-2.7.1.tar.gz"
+
+      - name: Extract libtorch
+        run: tar xzf libtorch.tar.gz
+
+      - name: Set linker rpath-link
+        run: echo "RUSTFLAGS=-C link-arg=-Wl,-rpath-link,${{ github.workspace }}/libtorch/lib" >> "$GITHUB_ENV"
+
+      - name: Clippy
+        env:
+          LIBTORCH: ${{ github.workspace }}/libtorch
+          LIBTORCH_BYPASS_VERSION_CHECK: "1"
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit tests
+        env:
+          LIBTORCH: ${{ github.workspace }}/libtorch
+          LIBTORCH_BYPASS_VERSION_CHECK: "1"
+          LD_LIBRARY_PATH: ${{ github.workspace }}/libtorch/lib
+        run: cargo test
+
   build:
     strategy:
       fail-fast: false

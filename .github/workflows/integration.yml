@@ -115,7 +115,7 @@ jobs:
         run: |
           ./target/release/tts \
             models/Qwen3-TTS-12Hz-0.6B-CustomVoice \
-            "你好！这是Qwen3语音合成系统的持续集成测试。" \
+            "Ni hao! Zhe shi Qwen3 yu yin he cheng xi tong de ce shi." \
             Vivian \
             chinese
           mv output.wav vivian_chinese.wav

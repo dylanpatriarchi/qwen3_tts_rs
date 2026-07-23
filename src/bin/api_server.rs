@@ -16,11 +16,23 @@ use qwen3_tts_rs::inference::TTSInference;
 use qwen3_tts_rs::speaker_encoder::SpeakerEncoder;
 use qwen3_tts_rs::tensor::Device;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tower_http::cors::CorsLayer;
+use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
+
+/// Maximum request body size in bytes. Sized to fit a base64-encoded
+/// reference audio sample within the API's documented limits.
+const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
+
+/// Maximum wall-clock time for a single request. Generation of a full-length
+/// (4096-char) input on CPU can take several minutes.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Parser, Debug)]
 #[command(name = "api_server", about = "OpenAI-compatible TTS API server")]
@@ -73,7 +85,10 @@ async fn main() -> anyhow::Result<()> {
                 Some(se)
             }
             Err(e) => {
-                tracing::warn!("Speaker encoder not available: {} (voice cloning disabled)", e);
+                tracing::warn!(
+                    "Speaker encoder not available: {} (voice cloning disabled)",
+                    e
+                );
                 None
             }
         }
@@ -114,6 +129,12 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/models", get(routes::list_models))
         .route("/v1/audio/speech", post(routes::speech))
         .layer(TraceLayer::new_for_http())
+        .layer(TimeoutLayer::with_status_code(
+            axum::http::StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        .layer(CorsLayer::permissive())
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state);
 
     let bind_addr = format!("{}:{}", args.host, args.port);

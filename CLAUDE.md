@@ -332,7 +332,7 @@ Tests cover: core types (Language, Speaker, AudioInput), audio utilities (URL de
 |------|-------|---------|---------------|
 | 3.1 Weight loading | 0.6B CustomVoice | `test_weights <model>` | Prints tensor info, "completed successfully" |
 | 3.2 English TTS | 0.6B CustomVoice | `tts <model> "Hello!" Vivian english` | Valid WAV at 24kHz, duration > 0s |
-| 3.3 Chinese TTS | 0.6B CustomVoice | `tts <model> "你好！" Vivian chinese` | Valid WAV at 24kHz |
+| 3.3 Chinese TTS | 0.6B CustomVoice | `tts <model> "Ni hao!" Vivian chinese` | Valid WAV at 24kHz |
 | 3.4 Alternate speaker | 0.6B CustomVoice | `tts <model> "..." Ryan english` | Valid WAV (also used as reference for 3.5) |
 | 3.5 Voice clone CLI | 0.6B Base | `voice_clone <model> ref.wav "..." english "ref text"` | ICL mode, valid WAV |
 | 3.6 Voice clone API | 0.6B CustomVoice | `curl -d @clone_request.json` | HTTP 200, valid WAV, works without speaker encoder |
@@ -361,7 +361,7 @@ Voice clone requests use `curl -d @clone_request.json` (file-based payload) to a
 
 ### 6. CI Structure
 
-- **`.github/workflows/ci.yml`** — Build-only, triggered on push/PR. Compiles library + binaries + examples on all 3 platforms. No model downloads or inference.
+- **`.github/workflows/ci.yml`** — Triggered on push/PR. A `lint` job enforces `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` (tch backend, Linux x86_64). The `build` matrix compiles library + binaries + examples on all 3 platforms. No model downloads or inference.
 - **`.github/workflows/integration.yml`** — Full integration tests, manual `workflow_dispatch` only. Downloads models, generates tokenizer, runs all integration tests including API server tests (WAV, MP3, streaming PCM, voice clone).
 - **`.github/workflows/release.yml`** — Release packaging, triggered on GitHub release publish. Builds for 5 targets (Linux x86_64, x86_64 CUDA, ARM64, ARM64 CUDA, macOS ARM64). Packages `tts`, `voice_clone`, `api_server` binaries with pre-generated tokenizers and platform-specific runtime (libtorch or MLX metallib).
 
