@@ -20,7 +20,6 @@ use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
 use tower_http::timeout::TimeoutLayer;
@@ -47,6 +46,11 @@ struct Args {
     /// Port to listen on
     #[arg(long, default_value_t = 8080)]
     port: u16,
+
+    /// Maximum number of speech requests admitted at once (in progress or
+    /// waiting for the model); beyond this the server responds 503
+    #[arg(long, default_value_t = 8)]
+    max_pending: usize,
 }
 
 #[tokio::main]
@@ -117,11 +121,14 @@ async fn main() -> anyhow::Result<()> {
     };
 
     // Build shared state
-    let state: AppState = Arc::new(Mutex::new(Models {
-        inference,
-        speaker_encoder,
-        audio_encoder,
-    }));
+    let state: AppState = AppState::new(
+        Models {
+            inference,
+            speaker_encoder,
+            audio_encoder,
+        },
+        args.max_pending,
+    );
 
     // Build router
     let app = Router::new()
