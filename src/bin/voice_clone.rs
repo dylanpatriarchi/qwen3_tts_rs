@@ -3,19 +3,21 @@
 
 //! Clone a voice from reference audio and generate speech.
 //!
+//! Voice cloning uses ICL (in-context learning) mode: the reference audio is
+//! encoded to codec tokens and, together with its transcript, conditions the
+//! generation. The reference transcript is therefore required.
+//!
 //! Usage:
-//!   voice_clone <model_path> <ref_audio> [text] [language] [ref_text]
+//!   voice_clone <model_path> <ref_audio> <text> <language> <ref_text> [--output out.wav]
 //!
-//! Without ref_text (x-vector only mode):
-//!   voice_clone models/Qwen3-TTS-12Hz-0.6B-Base ref.wav \
-//!     "Hello world, this is a voice cloning test." english
-//!
-//! With ref_text (ICL mode, higher quality):
+//! Example:
 //!   voice_clone models/Qwen3-TTS-12Hz-0.6B-Base ref.wav \
 //!     "Hello world, this is a voice cloning test." english \
 //!     "This is the transcript of the reference audio."
 
+use clap::Parser;
 use qwen3_tts_rs::api::chunking::chunk_text;
+use qwen3_tts_rs::api::types::KNOWN_LANGUAGES;
 use qwen3_tts_rs::audio::write_wav_file;
 use qwen3_tts_rs::audio_encoder::AudioEncoder;
 use qwen3_tts_rs::inference::TTSInference;
@@ -23,46 +25,43 @@ use qwen3_tts_rs::speaker_encoder::SpeakerEncoder;
 use qwen3_tts_rs::tensor::Device;
 use std::path::Path;
 
+#[derive(Parser, Debug)]
+#[command(
+    name = "voice_clone",
+    about = "Clone a voice from reference audio using Qwen3 TTS (ICL mode)"
+)]
+struct Args {
+    /// Path to the model directory
+    model_path: String,
+
+    /// Path to the reference audio WAV file
+    ref_audio: String,
+
+    /// Text to synthesize in the cloned voice
+    text: String,
+
+    /// Language: english, chinese, japanese, korean, auto
+    language: String,
+
+    /// Transcript of the reference audio (required for ICL voice cloning)
+    ref_text: String,
+
+    /// Output WAV file path
+    #[arg(short, long, default_value = "output_voice_clone.wav")]
+    output: String,
+}
+
 fn main() -> anyhow::Result<()> {
-    let args: Vec<String> = std::env::args().collect();
+    let args = Args::parse();
 
-    if args.len() < 3 {
-        eprintln!(
-            "Usage: {} <model_path> <ref_audio> [text] [language] [ref_text]",
-            args[0]
+    if !KNOWN_LANGUAGES.contains(&args.language.to_lowercase().as_str()) {
+        anyhow::bail!(
+            "Unsupported language '{}'. Supported: english, chinese, japanese, korean, auto",
+            args.language
         );
-        eprintln!();
-        eprintln!("Examples:");
-        eprintln!(
-            "  {} models/Qwen3-TTS-12Hz-0.6B-Base ref.wav \"Hello world!\" english",
-            args[0]
-        );
-        eprintln!();
-        eprintln!("  With reference text (ICL mode):");
-        eprintln!(
-            "  {} models/Qwen3-TTS-12Hz-0.6B-Base ref.wav \"Hello!\" english \"Ref transcript\"",
-            args[0]
-        );
-        std::process::exit(1);
     }
 
-    let model_path = &args[1];
-    let ref_audio_path = &args[2];
-    let text = args
-        .get(3)
-        .map(|s| s.as_str())
-        .unwrap_or("Hello! This is a test of voice cloning with Qwen3 TTS.");
-    let language = args.get(4).map(|s| s.as_str()).unwrap_or("english");
-    let ref_text = args.get(5).map(|s| s.as_str());
-
-    let icl_mode = ref_text.is_some();
-
-    println!("=== Qwen3 TTS Voice Clone Demo ===");
-    if icl_mode {
-        println!("Mode: ICL (In-Context Learning)");
-    } else {
-        println!("Mode: X-vector only");
-    }
+    println!("=== Qwen3 TTS Voice Clone (ICL mode) ===");
     println!();
 
     // Initialize MLX backend with GPU (Metal) when using the mlx feature
@@ -73,9 +72,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     // Step 1: Load model
-    println!("Loading model from: {}", model_path);
+    println!("Loading model from: {}", args.model_path);
     let device = Device::Cpu;
-    let inference = TTSInference::new(Path::new(model_path), device)?;
+    let inference = TTSInference::new(Path::new(&args.model_path), device)?;
 
     // Step 2: Load speaker encoder from the same weights
     println!();
@@ -85,8 +84,8 @@ fn main() -> anyhow::Result<()> {
 
     // Step 3: Load reference audio
     println!();
-    println!("Loading reference audio: {}", ref_audio_path);
-    let (ref_samples, ref_sr) = qwen3_tts_rs::audio::load_wav_file(ref_audio_path)?;
+    println!("Loading reference audio: {}", args.ref_audio);
+    let (ref_samples, ref_sr) = qwen3_tts_rs::audio::load_wav_file(&args.ref_audio)?;
     println!(
         "  {} samples at {} Hz ({:.2}s)",
         ref_samples.len(),
@@ -109,46 +108,27 @@ fn main() -> anyhow::Result<()> {
     println!("Extracting speaker embedding...");
     let speaker_embedding = speaker_encoder.extract_embedding(&ref_samples)?;
     println!("  Speaker embedding shape: {:?}", speaker_embedding.size());
-    let emb_sq = &speaker_embedding * &speaker_embedding;
-    let emb_norm = emb_sq.mean_all().try_into_f64().unwrap_or(0.0).sqrt()
-        * (speaker_embedding.numel() as f64).sqrt();
-    println!("  Speaker embedding norm: {:.4}", emb_norm);
 
-    // Step 5: Generate speech
+    // Step 5: Encode reference audio to codec tokens
+    println!();
+    println!("Encoding reference audio to codec tokens...");
+    let speech_tokenizer_path = Path::new(&args.model_path)
+        .join("speech_tokenizer")
+        .join("model.safetensors");
+    let audio_encoder = AudioEncoder::load(&speech_tokenizer_path, device)?;
+    let ref_codes = audio_encoder.encode(&ref_samples)?;
+    println!("  Encoded {} codec frames", ref_codes.len());
+
+    // Step 6: Generate speech
     println!();
     println!("Generating speech...");
-    println!("  Text: \"{}\"", text);
-    println!("  Language: {}", language);
-    if let Some(rt) = ref_text {
-        println!("  Reference text: \"{}\"", rt);
-    }
+    println!("  Text: \"{}\"", args.text);
+    println!("  Language: {}", args.language);
+    println!("  Reference text: \"{}\"", args.ref_text);
     println!();
 
-    let chunks = chunk_text(text, 400);
+    let chunks = chunk_text(&args.text, 400);
     let num_chunks = chunks.len();
-
-    // Pre-load audio encoder and encode reference audio once (for ICL mode)
-    let icl_data = if icl_mode {
-        let ref_text_str = ref_text.unwrap();
-
-        println!("=== ICL Mode: Encoding reference audio ===");
-        let speech_tokenizer_path = Path::new(model_path)
-            .join("speech_tokenizer")
-            .join("model.safetensors");
-        let audio_encoder = AudioEncoder::load(&speech_tokenizer_path, device)?;
-
-        println!();
-        println!("Encoding reference audio to codec tokens...");
-        let ref_codes = audio_encoder.encode(&ref_samples)?;
-        println!("  Encoded {} codec frames", ref_codes.len());
-
-        Some((ref_codes, ref_text_str))
-    } else {
-        None
-    };
-
-    println!();
-    println!("=== Generating speech ===");
 
     let mut all_waveform: Vec<f32> = Vec::new();
     let mut sample_rate = 24000u32;
@@ -159,30 +139,25 @@ fn main() -> anyhow::Result<()> {
             println!("  Chunk: \"{}\"", chunk);
         }
 
-        let (waveform, sr) = if let Some((ref ref_codes, ref_text_str)) = &icl_data {
-            inference.generate_with_icl(
-                chunk,
-                ref_text_str,
-                ref_codes,
-                &speaker_embedding,
-                language,
-                0.9,
-                50,
-                2048,
-            )?
-        } else {
-            inference.generate_with_xvector(chunk, &speaker_embedding, language, 0.9, 50, 2048)?
-        };
+        let (waveform, sr) = inference.generate_with_icl(
+            chunk,
+            &args.ref_text,
+            &ref_codes,
+            &speaker_embedding,
+            &args.language,
+            0.9,
+            50,
+            2048,
+        )?;
 
         sample_rate = sr;
         all_waveform.extend_from_slice(&waveform);
     }
 
     // Write output
-    let output_path = "output_voice_clone.wav";
     println!();
-    println!("Writing output to: {}", output_path);
-    write_wav_file(output_path, &all_waveform, sample_rate)?;
+    println!("Writing output to: {}", args.output);
+    write_wav_file(&args.output, &all_waveform, sample_rate)?;
 
     println!(
         "Done! Generated {} samples at {} Hz",

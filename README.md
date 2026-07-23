@@ -69,7 +69,7 @@ curl -X POST http://localhost:8080/v1/audio/speech \
 ### `tts` — Text-to-Speech
 
 ```
-tts <model_path> [text] [speaker] [language] [instruction]
+tts <model_path> [text] [speaker] [language] [instruction] [--output out.wav]
 ```
 
 | Argument | Default | Description |
@@ -79,8 +79,9 @@ tts <model_path> [text] [speaker] [language] [instruction]
 | `speaker` | Vivian | Speaker name (see below) |
 | `language` | english | Language: `english`, `chinese`, `japanese`, `korean` |
 | `instruction` | (empty) | Voice style instruction (1.7B models only) |
+| `--output`, `-o` | output.wav | Output WAV file path |
 
-Output: `output.wav` (24 kHz, 16-bit PCM)
+Output: 24 kHz, 16-bit PCM WAV
 
 **Available speakers** (CustomVoice models): Vivian, Serena, Ryan, Aiden, Uncle_fu, Ono_anna, Sohee, Eric, Dylan
 
@@ -93,18 +94,19 @@ Output: `output.wav` (24 kHz, 16-bit PCM)
 ### `voice_clone` — Voice Cloning
 
 ```
-voice_clone <model_path> <ref_audio> [text] [language] [ref_text]
+voice_clone <model_path> <ref_audio> <text> <language> <ref_text> [--output out.wav]
 ```
 
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `model_path` | (required) | Path to model directory |
 | `ref_audio` | (required) | Path to reference WAV file |
-| `text` | "Hello! This is a test..." | Text to synthesize |
-| `language` | english | Language |
-| `ref_text` | (none) | Transcript of reference audio (enables ICL mode, higher quality) |
+| `text` | (required) | Text to synthesize |
+| `language` | (required) | Language |
+| `ref_text` | (required) | Transcript of the reference audio (ICL mode) |
+| `--output`, `-o` | output_voice_clone.wav | Output WAV file path |
 
-Output: `output_voice_clone.wav` (24 kHz, 16-bit PCM)
+Output: 24 kHz, 16-bit PCM WAV
 
 **Preparing reference audio:** Must be mono 24 kHz 16-bit WAV. Convert with ffmpeg:
 
