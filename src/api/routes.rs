@@ -234,7 +234,9 @@ fn prepare_clone_data(state: &AppState, req: &SpeechRequest) -> Result<CloneData
     })?;
 
     // Decode base64 audio
-    let audio_b64 = req.audio_sample.as_ref().unwrap();
+    let audio_b64 = req.audio_sample.as_ref().ok_or_else(|| {
+        ApiError::bad_request("Voice cloning requires audio_sample (base64-encoded reference audio)")
+    })?;
     let audio_bytes = BASE64_STANDARD
         .decode(audio_b64)
         .map_err(|e| ApiError::bad_request(format!("Invalid base64 audio_sample: {}", e)))?;

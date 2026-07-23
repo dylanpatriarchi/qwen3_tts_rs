@@ -461,11 +461,11 @@ impl AudioEncoder {
         // Layer 3: Conv1d(64→128, k=8, stride=4)
         let w = weights
             .get("encoder.encoder.layers.3.conv.weight")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 3".into()))?
             .shallow_clone();
         let b = weights
             .get("encoder.encoder.layers.3.conv.bias")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 3 bias".into()))?
             .shallow_clone();
         conv_layers.push(EncoderConvLayer::Conv(
             CausalConv1d::from_weights(w, b).with_stride(4),
@@ -483,11 +483,11 @@ impl AudioEncoder {
         // Layer 6: Conv1d(128→256, k=10, stride=5)
         let w = weights
             .get("encoder.encoder.layers.6.conv.weight")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 6".into()))?
             .shallow_clone();
         let b = weights
             .get("encoder.encoder.layers.6.conv.bias")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 6 bias".into()))?
             .shallow_clone();
         conv_layers.push(EncoderConvLayer::Conv(
             CausalConv1d::from_weights(w, b).with_stride(5),
@@ -505,11 +505,11 @@ impl AudioEncoder {
         // Layer 9: Conv1d(256→512, k=12, stride=6)
         let w = weights
             .get("encoder.encoder.layers.9.conv.weight")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 9".into()))?
             .shallow_clone();
         let b = weights
             .get("encoder.encoder.layers.9.conv.bias")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 9 bias".into()))?
             .shallow_clone();
         conv_layers.push(EncoderConvLayer::Conv(
             CausalConv1d::from_weights(w, b).with_stride(6),
@@ -527,11 +527,11 @@ impl AudioEncoder {
         // Layer 12: Conv1d(512→1024, k=16, stride=8)
         let w = weights
             .get("encoder.encoder.layers.12.conv.weight")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 12".into()))?
             .shallow_clone();
         let b = weights
             .get("encoder.encoder.layers.12.conv.bias")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 12 bias".into()))?
             .shallow_clone();
         conv_layers.push(EncoderConvLayer::Conv(
             CausalConv1d::from_weights(w, b).with_stride(8),
@@ -543,11 +543,11 @@ impl AudioEncoder {
         // Layer 14: Conv1d(1024→512, k=3, stride=1)
         let w = weights
             .get("encoder.encoder.layers.14.conv.weight")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 14".into()))?
             .shallow_clone();
         let b = weights
             .get("encoder.encoder.layers.14.conv.bias")
-            .unwrap()
+            .ok_or_else(|| Qwen3TTSError::ModelLoad("Missing encoder conv layer 14 bias".into()))?
             .shallow_clone();
         conv_layers.push(EncoderConvLayer::Conv(CausalConv1d::from_weights(w, b)));
 
