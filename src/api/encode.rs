@@ -178,7 +178,7 @@ fn encode_ogg_opus(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>> {
         // Encode audio frames
         let mut opus_out = vec![0u8; 4000];
         let mut granule: u64 = 0;
-        let total_frames = (samples_48k.len() + frame_size - 1) / frame_size;
+        let total_frames = samples_48k.len().div_ceil(frame_size);
 
         for (i, chunk) in samples_48k.chunks(frame_size).enumerate() {
             let frame: Vec<f32> = if chunk.len() < frame_size {
@@ -237,4 +237,84 @@ fn resample_linear(samples: &[f32], source_sr: u32, target_sr: u32) -> Vec<f32> 
     }
 
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 100ms 440 Hz sine at 24 kHz — small but long enough for every codec.
+    fn test_tone() -> Vec<f32> {
+        (0..2400)
+            .map(|i| (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / 24000.0).sin() * 0.5)
+            .collect()
+    }
+
+    #[test]
+    fn test_encode_wav() {
+        let (bytes, content_type) = encode_audio(&test_tone(), 24000, "wav").unwrap();
+        assert_eq!(content_type, "audio/wav");
+        assert_eq!(&bytes[..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+    }
+
+    #[test]
+    fn test_encode_pcm() {
+        let samples = test_tone();
+        let (bytes, content_type) = encode_audio(&samples, 24000, "pcm").unwrap();
+        assert_eq!(content_type, "audio/pcm");
+        assert_eq!(bytes.len(), samples.len() * 2);
+    }
+
+    #[test]
+    fn test_encode_mp3() {
+        let (bytes, content_type) = encode_audio(&test_tone(), 24000, "mp3").unwrap();
+        assert_eq!(content_type, "audio/mpeg");
+        assert!(!bytes.is_empty());
+    }
+
+    #[test]
+    fn test_encode_flac() {
+        let (bytes, content_type) = encode_audio(&test_tone(), 24000, "flac").unwrap();
+        assert_eq!(content_type, "audio/flac");
+        assert_eq!(&bytes[..4], b"fLaC");
+    }
+
+    #[test]
+    fn test_encode_ogg_opus() {
+        for format in ["ogg", "opus"] {
+            let (bytes, content_type) = encode_audio(&test_tone(), 24000, format).unwrap();
+            assert_eq!(content_type, "audio/ogg");
+            assert_eq!(&bytes[..4], b"OggS");
+        }
+    }
+
+    #[test]
+    fn test_encode_unsupported_format() {
+        assert!(encode_audio(&test_tone(), 24000, "aac").is_err());
+    }
+
+    #[test]
+    fn test_pcm_clamps_out_of_range_samples() {
+        let bytes = encode_pcm_i16(&[2.0, -2.0]);
+        let hi = i16::from_le_bytes([bytes[0], bytes[1]]);
+        let lo = i16::from_le_bytes([bytes[2], bytes[3]]);
+        assert_eq!(hi, 32767);
+        assert_eq!(lo, -32767);
+    }
+
+    #[test]
+    fn test_resample_linear_length_ratio() {
+        let samples = test_tone();
+        let out = resample_linear(&samples, 24000, 48000);
+        // Doubling the rate should roughly double the sample count.
+        assert!((out.len() as i64 - 2 * samples.len() as i64).abs() <= 2);
+    }
+
+    #[test]
+    fn test_resample_linear_identity_and_empty() {
+        let samples = vec![0.1, 0.2, 0.3];
+        assert_eq!(resample_linear(&samples, 24000, 24000), samples);
+        assert!(resample_linear(&[], 24000, 48000).is_empty());
+    }
 }
