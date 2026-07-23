@@ -133,6 +133,9 @@ api_server <model_path> [--host 127.0.0.1] [--port 8080]
 | `model_path` | (required) | Path to model directory |
 | `--host` | 127.0.0.1 | Bind address |
 | `--port` | 8080 | Listen port |
+| `--max-pending` | 8 | Max speech requests admitted at once; beyond this the server responds 503 with `Retry-After` |
+
+**Server limits:** request bodies are capped at 20 MB and requests time out after 600 s (408). CORS is enabled for all origins.
 
 **Endpoints:**
 
@@ -168,9 +171,9 @@ api_server <model_path> [--host 127.0.0.1] [--port 8080]
 | `speed` | float | 1.0 | Speed multiplier (0.25–4.0) |
 | `stream` | bool | false | Enable SSE streaming (requires `"pcm"`) |
 | `language` | string | `"english"` | `english`, `chinese`, `japanese`, `korean`, `auto` |
-| `instructions` | string | — | Voice style instruction (1.7B models only) |
-| `audio_sample` | string | — | Base64-encoded reference WAV for voice cloning |
-| `audio_sample_text` | string | — | Transcript of reference audio (required with `audio_sample`) |
+| `instructions` | string | — | Voice style instruction, max 1024 chars (1.7B models only) |
+| `audio_sample` | string | — | Base64-encoded reference WAV for voice cloning (max 16 MB encoded, 120 s of audio, mono or stereo) |
+| `audio_sample_text` | string | — | Transcript of reference audio, max 4096 chars (required with `audio_sample`) |
 
 **Voice name mapping** (OpenAI → Qwen3):
 

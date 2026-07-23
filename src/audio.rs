@@ -427,4 +427,22 @@ mod tests {
         let (samples, _) = load_wav_bytes(&bytes).unwrap();
         assert_eq!(samples.len(), 2);
     }
+
+    #[test]
+    fn test_resample_length_ratio() {
+        // One second of a 440 Hz sine at 16 kHz resampled to 24 kHz should
+        // yield roughly 24000 samples (FFT resampler pads block tails).
+        let samples: Vec<f32> = (0..16000)
+            .map(|i| (i as f32 * 440.0 * 2.0 * std::f32::consts::PI / 16000.0).sin())
+            .collect();
+        let out = resample(&samples, 16000, 24000).unwrap();
+        let expected = 24000f64;
+        assert!((out.len() as f64 - expected).abs() / expected < 0.1);
+    }
+
+    #[test]
+    fn test_resample_same_rate_is_identity() {
+        let samples = vec![0.1, 0.2, 0.3];
+        assert_eq!(resample(&samples, 24000, 24000).unwrap(), samples);
+    }
 }
