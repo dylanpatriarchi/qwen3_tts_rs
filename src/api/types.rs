@@ -162,6 +162,7 @@ pub struct ModelsResponse {
 }
 
 /// API error type with OpenAI-compatible error response format.
+#[derive(Debug)]
 pub struct ApiError {
     /// HTTP status code.
     pub status: StatusCode,
@@ -185,6 +186,14 @@ impl ApiError {
             message: msg.into(),
         }
     }
+
+    /// Create a 503 Service Unavailable error (server at capacity).
+    pub fn unavailable(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: msg.into(),
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -202,7 +211,14 @@ impl IntoResponse for ApiError {
                 "code": null
             }
         });
-        (self.status, axum::Json(body)).into_response()
+        let mut response = (self.status, axum::Json(body)).into_response();
+        if self.status == StatusCode::SERVICE_UNAVAILABLE {
+            response.headers_mut().insert(
+                axum::http::header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("30"),
+            );
+        }
+        response
     }
 }
 
