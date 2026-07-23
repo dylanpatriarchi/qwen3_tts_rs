@@ -58,6 +58,7 @@ If automatic download fails, manually download the components:
    ```bash
    chmod +x ~/.openclaw/skills/audio_tts/scripts/tts
    chmod +x ~/.openclaw/skills/audio_tts/scripts/voice_clone
+   chmod +x ~/.openclaw/skills/audio_tts/scripts/api_server
    ```
 5. Copy reference audio files from the repo into the scripts directory:
    ```bash
