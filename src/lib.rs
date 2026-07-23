@@ -72,7 +72,8 @@
 //!
 //! ## Features
 //!
-//! - `async`: Enable async support with tokio and reqwest for URL fetching
+//! - `tch-backend` (default): PyTorch/libtorch backend via `tch-rs`
+//! - `mlx`: Apple MLX backend (macOS Apple Silicon, Metal GPU)
 
 #![warn(missing_docs)]
 #![warn(rustdoc::missing_doc_code_examples)]
