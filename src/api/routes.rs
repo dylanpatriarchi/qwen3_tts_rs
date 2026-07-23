@@ -72,6 +72,55 @@ pub async fn speech(
         ));
     }
 
+    // Voice cloning requests bypass the preset-speaker check; otherwise the
+    // mapped voice must be one of the known Qwen3 speakers.
+    if req.audio_sample.is_none() {
+        let mapped = map_voice(&req.voice).to_lowercase();
+        if !KNOWN_SPEAKERS.contains(&mapped.as_str()) {
+            return Err(ApiError::bad_request(format!(
+                "Unknown voice '{}'. Supported: OpenAI names (alloy, echo, fable, onyx, nova, shimmer) or Qwen3 speakers ({})",
+                req.voice,
+                KNOWN_SPEAKERS.join(", ")
+            )));
+        }
+    }
+
+    if let Some(language) = &req.language {
+        if !KNOWN_LANGUAGES.contains(&language.to_lowercase().as_str()) {
+            return Err(ApiError::bad_request(format!(
+                "Unsupported language '{}'. Supported: english, chinese, japanese, korean, auto",
+                language
+            )));
+        }
+    }
+
+    if let Some(instructions) = &req.instructions {
+        if instructions.len() > MAX_INSTRUCTIONS_LENGTH {
+            return Err(ApiError::bad_request(format!(
+                "Instructions exceed maximum length of {} characters",
+                MAX_INSTRUCTIONS_LENGTH
+            )));
+        }
+    }
+
+    if let Some(ref_text) = &req.audio_sample_text {
+        if ref_text.len() > MAX_REF_TEXT_LENGTH {
+            return Err(ApiError::bad_request(format!(
+                "audio_sample_text exceeds maximum length of {} characters",
+                MAX_REF_TEXT_LENGTH
+            )));
+        }
+    }
+
+    if let Some(audio_b64) = &req.audio_sample {
+        if audio_b64.len() > MAX_AUDIO_SAMPLE_B64_LENGTH {
+            return Err(ApiError::bad_request(format!(
+                "audio_sample exceeds maximum encoded size of {} bytes",
+                MAX_AUDIO_SAMPLE_B64_LENGTH
+            )));
+        }
+    }
+
     let format = req.response_format.to_lowercase();
     let supported_formats = ["wav", "pcm", "mp3", "flac", "ogg", "opus"];
     if !supported_formats.contains(&format.as_str()) {
@@ -134,9 +183,14 @@ async fn speech_stream(
     let instructions = req.instructions.clone().unwrap_or_default();
     let speed = req.speed;
 
-    // Pre-process voice cloning data if provided
+    // Pre-process voice cloning data if provided. This runs a full encoder
+    // forward pass, so it must not block the async runtime.
     let clone_data: Option<Arc<CloneData>> = if req.audio_sample.is_some() {
-        Some(Arc::new(prepare_clone_data(&state, &req)?))
+        let state = state.clone();
+        let data = tokio::task::spawn_blocking(move || prepare_clone_data(&state, &req))
+            .await
+            .map_err(|e| ApiError::internal(format!("Task join error: {}", e)))??;
+        Some(Arc::new(data))
     } else {
         None
     };
@@ -173,6 +227,7 @@ async fn speech_stream(
                     yield Ok::<_, Infallible>(Event::default().data(data));
                 }
                 Ok(Err(e)) => {
+                    tracing::error!("Streaming chunk generation failed: {}", e.message);
                     let err_event = SseError {
                         event_type: "error",
                         error: e.message,
@@ -181,6 +236,7 @@ async fn speech_stream(
                     yield Ok(Event::default().data(data));
                 }
                 Err(e) => {
+                    tracing::error!("Streaming task join error: {}", e);
                     let err_event = SseError {
                         event_type: "error",
                         error: format!("Task join error: {}", e),
@@ -222,7 +278,11 @@ struct CloneData {
 /// x-vector embedding when available; otherwise a zero embedding is used.
 fn prepare_clone_data(state: &AppState, req: &SpeechRequest) -> Result<CloneData, ApiError> {
     let models = state.lock().map_err(|e| ApiError::internal(e.to_string()))?;
+    prepare_clone_data_locked(&models, req)
+}
 
+/// Prepare voice cloning data with the model lock already held.
+fn prepare_clone_data_locked(models: &Models, req: &SpeechRequest) -> Result<CloneData, ApiError> {
     let audio_encoder = models.audio_encoder.as_ref().ok_or_else(|| {
         ApiError::bad_request("Voice cloning requires an audio encoder (speech_tokenizer)")
     })?;
@@ -252,6 +312,16 @@ fn prepare_clone_data(state: &AppState, req: &SpeechRequest) -> Result<CloneData
     } else {
         samples
     };
+
+    if samples.is_empty() {
+        return Err(ApiError::bad_request("Reference audio contains no samples"));
+    }
+    if samples.len() > MAX_REF_AUDIO_SECONDS * se_sr as usize {
+        return Err(ApiError::bad_request(format!(
+            "Reference audio exceeds maximum duration of {} seconds",
+            MAX_REF_AUDIO_SECONDS
+        )));
+    }
 
     // Extract speaker embedding if speaker encoder is available, otherwise use zeros
     let speaker_embedding_data = if let Some(speaker_encoder) = &models.speaker_encoder {
@@ -289,14 +359,10 @@ fn generate_audio(state: &AppState, req: &SpeechRequest) -> Result<(Vec<f32>, u3
 
     let models = state.lock().map_err(|e| ApiError::internal(e.to_string()))?;
 
-    // Pre-process voice cloning data once if needed
-    let clone_args = if let Some(audio_b64) = &req.audio_sample {
-        let ref_text = req.audio_sample_text.as_deref().ok_or_else(|| {
-            ApiError::bad_request(
-                "Voice cloning requires audio_sample_text (transcript of the reference audio)",
-            )
-        })?;
-        Some((audio_b64.as_str(), ref_text))
+    // Pre-process voice cloning data once so the reference audio is decoded
+    // and encoded a single time regardless of chunk count.
+    let clone_data = if req.audio_sample.is_some() {
+        Some(prepare_clone_data_locked(&models, req)?)
     } else {
         None
     };
@@ -305,8 +371,12 @@ fn generate_audio(state: &AppState, req: &SpeechRequest) -> Result<(Vec<f32>, u3
     let mut sample_rate = 24000u32;
 
     for chunk in &chunks {
-        let (waveform, sr) = if let Some((audio_b64, ref_text)) = clone_args {
-            generate_with_clone(&models, chunk, language, audio_b64, ref_text)?
+        let (waveform, sr) = if let Some(cd) = &clone_data {
+            let speaker_embedding = Tensor::from_slice_f32(&cd.speaker_embedding_data);
+            models
+                .inference
+                .generate_with_icl(chunk, &cd.ref_text, &cd.ref_codes, &speaker_embedding, language, 0.9, 50, 2048)
+                .map_err(ApiError::from)?
         } else if !instructions.is_empty() {
             models
                 .inference
@@ -324,53 +394,6 @@ fn generate_audio(state: &AppState, req: &SpeechRequest) -> Result<(Vec<f32>, u3
     }
 
     Ok((all_waveform, sample_rate))
-}
-
-/// Generate audio using voice cloning (ICL mode).
-fn generate_with_clone(
-    models: &Models,
-    text: &str,
-    language: &str,
-    audio_b64: &str,
-    ref_text: &str,
-) -> Result<(Vec<f32>, u32), ApiError> {
-    let audio_encoder = models.audio_encoder.as_ref().ok_or_else(|| {
-        ApiError::bad_request("Voice cloning requires an audio encoder (speech_tokenizer)")
-    })?;
-
-    let audio_bytes = BASE64_STANDARD
-        .decode(audio_b64)
-        .map_err(|e| ApiError::bad_request(format!("Invalid base64 audio_sample: {}", e)))?;
-
-    let (samples, sr) = load_wav_bytes(&audio_bytes)
-        .map_err(|e| ApiError::bad_request(format!("Failed to decode audio_sample WAV: {}", e)))?;
-
-    let se_sr = models.inference.config().speaker_encoder_config.sample_rate;
-    let samples = if sr != se_sr {
-        resample(&samples, sr, se_sr)
-            .map_err(|e| ApiError::internal(format!("Resampling error: {}", e)))?
-    } else {
-        samples
-    };
-
-    // Use speaker encoder if available, otherwise zero embedding
-    let speaker_embedding = if let Some(speaker_encoder) = &models.speaker_encoder {
-        speaker_encoder
-            .extract_embedding(&samples)
-            .map_err(|e| ApiError::internal(format!("Speaker embedding extraction failed: {}", e)))?
-    } else {
-        let enc_dim = models.inference.config().speaker_encoder_config.enc_dim;
-        Tensor::from_slice_f32(&vec![0.0f32; enc_dim])
-    };
-
-    let ref_codes = audio_encoder
-        .encode(&samples)
-        .map_err(|e| ApiError::internal(format!("Audio encoding failed: {}", e)))?;
-
-    models
-        .inference
-        .generate_with_icl(text, ref_text, &ref_codes, &speaker_embedding, language, 0.9, 50, 2048)
-        .map_err(ApiError::from)
 }
 
 /// Generate audio for a single chunk in the streaming path.

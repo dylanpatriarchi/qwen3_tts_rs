@@ -10,6 +10,28 @@ use serde::{Deserialize, Serialize};
 /// Maximum input text length in characters.
 pub const MAX_INPUT_LENGTH: usize = 4096;
 
+/// Maximum length of the `instructions` field in characters.
+pub const MAX_INSTRUCTIONS_LENGTH: usize = 1024;
+
+/// Maximum length of the `audio_sample_text` reference transcript in characters.
+pub const MAX_REF_TEXT_LENGTH: usize = MAX_INPUT_LENGTH;
+
+/// Maximum length of the base64-encoded `audio_sample` field in bytes.
+pub const MAX_AUDIO_SAMPLE_B64_LENGTH: usize = 16 * 1024 * 1024;
+
+/// Maximum duration of the reference audio in seconds.
+pub const MAX_REF_AUDIO_SECONDS: usize = 120;
+
+/// Qwen3 speaker names accepted by the `voice` field (after OpenAI-name mapping).
+pub const KNOWN_SPEAKERS: [&str; 9] = [
+    "serena", "vivian", "uncle_fu", "ryan", "aiden", "ono_anna", "sohee", "eric", "dylan",
+];
+
+/// Languages accepted by the `language` field.
+pub const KNOWN_LANGUAGES: [&str; 10] = [
+    "auto", "en", "english", "zh", "chinese", "mandarin", "ja", "japanese", "ko", "korean",
+];
+
 /// OpenAI-compatible speech synthesis request.
 #[derive(Debug, Deserialize)]
 pub struct SpeechRequest {
@@ -80,12 +102,7 @@ pub fn map_voice(voice: &str) -> &str {
         "nova" => "ono_anna",
         "shimmer" => "sohee",
         // Pass through Qwen3 native speaker names
-        other => {
-            // Return original voice string for native names
-            // We leak a check here to just return the input
-            let _ = other;
-            voice
-        }
+        _ => voice,
     }
 }
 
@@ -172,10 +189,16 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let error_type = if self.status.is_server_error() {
+            tracing::error!(status = %self.status, "API request failed: {}", self.message);
+            "server_error"
+        } else {
+            "invalid_request_error"
+        };
         let body = serde_json::json!({
             "error": {
                 "message": self.message,
-                "type": "invalid_request_error",
+                "type": error_type,
                 "code": null
             }
         });
@@ -186,5 +209,40 @@ impl IntoResponse for ApiError {
 impl From<crate::error::Qwen3TTSError> for ApiError {
     fn from(e: crate::error::Qwen3TTSError) -> Self {
         ApiError::internal(e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_map_voice_openai_names() {
+        assert_eq!(map_voice("alloy"), "serena");
+        assert_eq!(map_voice("Echo"), "ryan");
+        assert_eq!(map_voice("SHIMMER"), "sohee");
+    }
+
+    #[test]
+    fn test_map_voice_passthrough() {
+        assert_eq!(map_voice("vivian"), "vivian");
+        assert_eq!(map_voice("Vivian"), "Vivian");
+        assert_eq!(map_voice("uncle_fu"), "uncle_fu");
+    }
+
+    #[test]
+    fn test_known_speakers_cover_openai_mappings() {
+        for openai in ["alloy", "echo", "fable", "onyx", "nova", "shimmer"] {
+            assert!(KNOWN_SPEAKERS.contains(&map_voice(openai)));
+        }
+    }
+
+    #[test]
+    fn test_api_error_constructors() {
+        assert_eq!(ApiError::bad_request("x").status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            ApiError::internal("x").status,
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 }
