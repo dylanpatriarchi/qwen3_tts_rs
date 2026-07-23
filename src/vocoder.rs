@@ -1098,13 +1098,8 @@ impl DecoderBlock {
         let mut residual_units = Vec::new();
         for (i, &dilation) in dilations.iter().enumerate() {
             let unit_prefix = format!("{}block.{}.", prefix, i + 2);
-            if let Some(unit) =
-                DecoderResidualUnit::from_weights(weights, &unit_prefix, dilation, device)
-            {
-                residual_units.push(unit);
-            } else {
-                return None;
-            }
+            let unit = DecoderResidualUnit::from_weights(weights, &unit_prefix, dilation, device)?;
+            residual_units.push(unit);
         }
 
         Some(Self {
