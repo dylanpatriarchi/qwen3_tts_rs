@@ -270,7 +270,7 @@ async fn speech_stream(
                     let b64 = BASE64_STANDARD.encode(&pcm_bytes);
                     let delta = SseAudioDelta {
                         event_type: "speech.audio.delta",
-                        delta: b64,
+                        audio: b64,
                     };
                     let data = serde_json::to_string(&delta).unwrap_or_default();
                     yield Ok::<_, Infallible>(Event::default().data(data));

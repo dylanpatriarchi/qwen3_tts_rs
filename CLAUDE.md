@@ -363,7 +363,7 @@ Voice clone requests use `curl -d @clone_request.json` (file-based payload) to a
 
 - **`.github/workflows/ci.yml`** — Triggered on push/PR. A `lint` job enforces `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` (tch backend, Linux x86_64). The `build` matrix compiles library + binaries + examples on all 3 platforms. No model downloads or inference.
 - **`.github/workflows/integration.yml`** — Full integration tests, manual `workflow_dispatch` only. Downloads models, generates tokenizer, runs all integration tests including API server tests (WAV, MP3, streaming PCM, voice clone).
-- **`.github/workflows/release.yml`** — Release packaging, triggered on GitHub release publish. Builds for 5 targets (Linux x86_64, x86_64 CUDA, ARM64, ARM64 CUDA, macOS ARM64). Packages `tts`, `voice_clone`, `api_server` binaries with pre-generated tokenizers and platform-specific runtime (libtorch or MLX metallib).
+- **`.github/workflows/release.yml`** — Release packaging, manual `workflow_dispatch` with a `tag` input naming the release to upload to. A test gate (fmt, clippy, tests) runs before the build matrix. Builds for 5 targets (Linux x86_64, x86_64 CUDA, ARM64, ARM64 CUDA, macOS ARM64). Packages `tts`, `voice_clone`, `api_server` binaries with pre-generated tokenizers and platform-specific runtime (libtorch or MLX metallib).
 
 ---
 

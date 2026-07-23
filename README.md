@@ -69,7 +69,7 @@ curl -X POST http://localhost:8080/v1/audio/speech \
 ### `tts` — Text-to-Speech
 
 ```
-tts <model_path> [text] [speaker] [language] [instruction]
+tts <model_path> [text] [speaker] [language] [instruction] [--output out.wav]
 ```
 
 | Argument | Default | Description |
@@ -79,8 +79,9 @@ tts <model_path> [text] [speaker] [language] [instruction]
 | `speaker` | Vivian | Speaker name (see below) |
 | `language` | english | Language: `english`, `chinese`, `japanese`, `korean` |
 | `instruction` | (empty) | Voice style instruction (1.7B models only) |
+| `--output`, `-o` | output.wav | Output WAV file path |
 
-Output: `output.wav` (24 kHz, 16-bit PCM)
+Output: 24 kHz, 16-bit PCM WAV
 
 **Available speakers** (CustomVoice models): Vivian, Serena, Ryan, Aiden, Uncle_fu, Ono_anna, Sohee, Eric, Dylan
 
@@ -93,18 +94,19 @@ Output: `output.wav` (24 kHz, 16-bit PCM)
 ### `voice_clone` — Voice Cloning
 
 ```
-voice_clone <model_path> <ref_audio> [text] [language] [ref_text]
+voice_clone <model_path> <ref_audio> <text> <language> <ref_text> [--output out.wav]
 ```
 
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `model_path` | (required) | Path to model directory |
 | `ref_audio` | (required) | Path to reference WAV file |
-| `text` | "Hello! This is a test..." | Text to synthesize |
-| `language` | english | Language |
-| `ref_text` | (none) | Transcript of reference audio (enables ICL mode, higher quality) |
+| `text` | (required) | Text to synthesize |
+| `language` | (required) | Language |
+| `ref_text` | (required) | Transcript of the reference audio (ICL mode) |
+| `--output`, `-o` | output_voice_clone.wav | Output WAV file path |
 
-Output: `output_voice_clone.wav` (24 kHz, 16-bit PCM)
+Output: 24 kHz, 16-bit PCM WAV
 
 **Preparing reference audio:** Must be mono 24 kHz 16-bit WAV. Convert with ffmpeg:
 
@@ -131,6 +133,9 @@ api_server <model_path> [--host 127.0.0.1] [--port 8080]
 | `model_path` | (required) | Path to model directory |
 | `--host` | 127.0.0.1 | Bind address |
 | `--port` | 8080 | Listen port |
+| `--max-pending` | 8 | Max speech requests admitted at once; beyond this the server responds 503 with `Retry-After` |
+
+**Server limits:** request bodies are capped at 20 MB and requests time out after 600 s (408). CORS is enabled for all origins.
 
 **Endpoints:**
 
@@ -166,9 +171,9 @@ api_server <model_path> [--host 127.0.0.1] [--port 8080]
 | `speed` | float | 1.0 | Speed multiplier (0.25–4.0) |
 | `stream` | bool | false | Enable SSE streaming (requires `"pcm"`) |
 | `language` | string | `"english"` | `english`, `chinese`, `japanese`, `korean`, `auto` |
-| `instructions` | string | — | Voice style instruction (1.7B models only) |
-| `audio_sample` | string | — | Base64-encoded reference WAV for voice cloning |
-| `audio_sample_text` | string | — | Transcript of reference audio (required with `audio_sample`) |
+| `instructions` | string | — | Voice style instruction, max 1024 chars (1.7B models only) |
+| `audio_sample` | string | — | Base64-encoded reference WAV for voice cloning (max 16 MB encoded, 120 s of audio, mono or stereo) |
+| `audio_sample_text` | string | — | Transcript of reference audio, max 4096 chars (required with `audio_sample`) |
 
 **Voice name mapping** (OpenAI → Qwen3):
 
@@ -186,7 +191,7 @@ You can also pass Qwen3 speaker names directly (e.g., `"voice": "vivian"`).
 **Streaming:** When `stream: true` and `response_format: "pcm"`, the server returns Server-Sent Events with base64-encoded PCM chunks:
 
 ```
-data: {"type":"speech.audio.delta","delta":"<base64 PCM>"}
+data: {"type":"speech.audio.delta","audio":"<base64 PCM>"}
 data: {"type":"speech.audio.done"}
 ```
 
