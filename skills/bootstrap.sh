@@ -96,7 +96,8 @@ download_release() {
     # Copy binaries
     cp "${temp_dir}/${asset_name}/tts" "${SCRIPTS_DIR}/tts"
     cp "${temp_dir}/${asset_name}/voice_clone" "${SCRIPTS_DIR}/voice_clone"
-    chmod +x "${SCRIPTS_DIR}/tts" "${SCRIPTS_DIR}/voice_clone"
+    cp "${temp_dir}/${asset_name}/api_server" "${SCRIPTS_DIR}/api_server"
+    chmod +x "${SCRIPTS_DIR}/tts" "${SCRIPTS_DIR}/voice_clone" "${SCRIPTS_DIR}/api_server"
 
     # Copy mlx.metallib if present (macOS MLX backend)
     if [ -f "${temp_dir}/${asset_name}/mlx.metallib" ]; then
