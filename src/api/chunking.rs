@@ -57,12 +57,26 @@ pub fn chunk_text_streaming(text: &str, first_max: usize, rest_max: usize) -> Ve
     chunks
 }
 
+/// Find the largest byte index `<= index` that lies on a UTF-8 char boundary.
+///
+/// `max_len` is a character-count budget, not a byte count, so a naive byte
+/// slice at that offset can land in the middle of a multi-byte codepoint
+/// (accented letters, em-dashes, non-Latin scripts) and panic. This walks
+/// backward to the nearest safe split.
+fn floor_char_boundary(text: &str, index: usize) -> usize {
+    let mut i = index.min(text.len());
+    while i > 0 && !text.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+
 /// Find the best clause boundary position within `max_len` characters.
 ///
 /// Looks for `,`, `;`, `:`, `—`, `-` boundaries. Falls back to word boundary,
 /// then to `max_len`.
 fn find_clause_boundary(text: &str, max_len: usize) -> usize {
-    let search_end = max_len.min(text.len());
+    let search_end = floor_char_boundary(text, max_len);
     let search_text = &text[..search_end];
 
     // Look for clause-level punctuation (last occurrence within limit)
@@ -150,7 +164,7 @@ fn split_sentences(text: &str) -> Vec<String> {
 
 /// Find a word boundary position near `max_len`.
 fn find_word_boundary(text: &str, max_len: usize) -> usize {
-    let search_end = max_len.min(text.len());
+    let search_end = floor_char_boundary(text, max_len);
     let search_text = &text[..search_end];
     if let Some(pos) = search_text.rfind(' ') {
         pos + 1
@@ -222,5 +236,45 @@ mod tests {
     fn test_empty_text() {
         let chunks = chunk_text_streaming("", 60, 400);
         assert!(chunks.is_empty());
+    }
+
+    #[test]
+    fn test_floor_char_boundary_ascii() {
+        assert_eq!(floor_char_boundary("hello", 3), 3);
+        assert_eq!(floor_char_boundary("hello", 100), 5);
+    }
+
+    #[test]
+    fn test_floor_char_boundary_multibyte() {
+        // Accented letters are 2 bytes and the em-dash is 3 bytes in UTF-8,
+        // so byte indices inside them must be pulled back to a full char.
+        let text = "café—naïveté";
+        for i in 0..text.len() {
+            let boundary = floor_char_boundary(text, i);
+            assert!(text.is_char_boundary(boundary));
+        }
+    }
+
+    #[test]
+    fn test_chunk_long_multibyte_text_does_not_panic() {
+        // Repeats a sentence dense with multi-byte characters well past
+        // first_max/rest_max so that naive byte-offset slicing would land
+        // mid-codepoint.
+        let text = "Café société — naïveté résumé, déjà vu exposé; crème brûlée entrée à côté."
+            .repeat(8);
+        let chunks = chunk_text_streaming(&text, 60, 400);
+        assert!(!chunks.is_empty());
+        for chunk in &chunks {
+            assert!(!chunk.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_chunk_text_multibyte_no_spaces_does_not_panic() {
+        // No spaces or clause delimiters forces the max_len fallback path,
+        // which previously sliced at a raw byte offset.
+        let text = "àéîõüàéîõüàéîõü".repeat(10);
+        let chunks = chunk_text(&text, 60);
+        assert!(!chunks.is_empty());
     }
 }
