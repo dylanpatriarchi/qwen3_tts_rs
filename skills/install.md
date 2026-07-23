@@ -17,7 +17,7 @@ SKILL_DIR="${HOME}/.openclaw/skills/audio_tts"
 mkdir -p "$SKILL_DIR"
 
 # Clone the repo
-git clone --depth 1 https://github.com/second-state/qwen3_tts_rs.git /tmp/qwen3-tts-repo
+git clone --depth 1 https://github.com/dylanpatriarchi/qwen3_tts_rs.git /tmp/qwen3-tts-repo
 cp -r /tmp/qwen3-tts-repo/skills/* "$SKILL_DIR"
 mkdir -p "$SKILL_DIR/scripts"
 cp -r /tmp/qwen3-tts-repo/reference_audio "$SKILL_DIR/scripts/reference_audio"
@@ -43,7 +43,7 @@ ls -la output.wav
 
 If automatic download fails, manually download the components:
 
-1. Go to https://github.com/second-state/qwen3_tts_rs/releases/latest
+1. Go to https://github.com/dylanpatriarchi/qwen3_tts_rs/releases/latest
 2. Download the zip for your platform:
    - `qwen3-tts-linux-x86_64.zip` (Linux x86_64 CPU, includes libtorch)
    - `qwen3-tts-linux-x86_64-cuda.zip` (Linux x86_64 CUDA, includes libtorch)
@@ -59,13 +59,13 @@ If automatic download fails, manually download the components:
    chmod +x ~/.openclaw/skills/audio_tts/scripts/tts
    chmod +x ~/.openclaw/skills/audio_tts/scripts/voice_clone
    ```
-7. Copy reference audio files from the repo into the scripts directory:
+5. Copy reference audio files from the repo into the scripts directory:
    ```bash
-   git clone --depth 1 https://github.com/second-state/qwen3_tts_rs.git /tmp/qwen3-tts-repo
+   git clone --depth 1 https://github.com/dylanpatriarchi/qwen3_tts_rs.git /tmp/qwen3-tts-repo
    cp -r /tmp/qwen3-tts-repo/reference_audio ~/.openclaw/skills/audio_tts/scripts/reference_audio
    rm -rf /tmp/qwen3-tts-repo
    ```
-8. Download the TTS models:
+6. Download the TTS models:
    ```bash
    pip install huggingface_hub transformers
    MODELS_DIR=~/.openclaw/skills/audio_tts/scripts/models
@@ -73,7 +73,7 @@ If automatic download fails, manually download the components:
    huggingface-cli download Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local-dir "$MODELS_DIR/Qwen3-TTS-12Hz-0.6B-CustomVoice"
    huggingface-cli download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir "$MODELS_DIR/Qwen3-TTS-12Hz-0.6B-Base"
    ```
-9. Generate tokenizer.json files for each model:
+7. Generate tokenizer.json files for each model:
    ```bash
    python3 -c "
    from transformers import AutoTokenizer
@@ -90,7 +90,7 @@ If automatic download fails, manually download the components:
 ### Download Failed
 Check network connectivity:
 ```bash
-curl -I "https://github.com/second-state/qwen3_tts_rs/releases/latest"
+curl -I "https://github.com/dylanpatriarchi/qwen3_tts_rs/releases/latest"
 ```
 
 ### Unsupported Platform
