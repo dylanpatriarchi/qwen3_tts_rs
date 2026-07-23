@@ -186,7 +186,7 @@ You can also pass Qwen3 speaker names directly (e.g., `"voice": "vivian"`).
 **Streaming:** When `stream: true` and `response_format: "pcm"`, the server returns Server-Sent Events with base64-encoded PCM chunks:
 
 ```
-data: {"type":"speech.audio.delta","delta":"<base64 PCM>"}
+data: {"type":"speech.audio.delta","audio":"<base64 PCM>"}
 data: {"type":"speech.audio.done"}
 ```
 
