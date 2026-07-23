@@ -107,13 +107,16 @@ pub fn map_voice(voice: &str) -> &str {
 }
 
 /// SSE event for streaming audio.
+///
+/// Matches OpenAI's `speech.audio.delta` event shape, which carries the
+/// base64 chunk in an `audio` field.
 #[derive(Debug, Serialize)]
 pub struct SseAudioDelta {
     /// Event type: "speech.audio.delta"
     #[serde(rename = "type")]
     pub event_type: &'static str,
     /// Base64-encoded PCM audio data.
-    pub delta: String,
+    pub audio: String,
 }
 
 /// SSE event signaling end of audio stream.
