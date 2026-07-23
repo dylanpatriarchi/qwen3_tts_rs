@@ -507,6 +507,7 @@ impl Tensor {
         ))
     }
 
+    #[allow(clippy::too_many_arguments)] // mirrors the torch conv_transpose1d API
     pub fn conv_transpose1d(
         &self,
         weight: &Tensor,
@@ -537,6 +538,7 @@ impl Tensor {
         Tensor::from_tch(self.inner.reflection_pad1d(pad))
     }
 
+    #[allow(clippy::too_many_arguments)] // mirrors the torch stft API
     pub fn stft(
         &self,
         n_fft: i64,

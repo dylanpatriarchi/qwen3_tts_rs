@@ -1787,11 +1787,3 @@ impl TTSInference {
         Ok((waveform, sample_rate))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn test_inference_placeholder() {
-        assert!(true);
-    }
-}
