@@ -332,7 +332,7 @@ Tests cover: core types (Language, Speaker, AudioInput), audio utilities (URL de
 |------|-------|---------|---------------|
 | 3.1 Weight loading | 0.6B CustomVoice | `test_weights <model>` | Prints tensor info, "completed successfully" |
 | 3.2 English TTS | 0.6B CustomVoice | `tts <model> "Hello!" Vivian english` | Valid WAV at 24kHz, duration > 0s |
-| 3.3 Chinese TTS | 0.6B CustomVoice | `tts <model> "你好！" Vivian chinese` | Valid WAV at 24kHz |
+| 3.3 Chinese TTS | 0.6B CustomVoice | `tts <model> "Ni hao!" Vivian chinese` | Valid WAV at 24kHz |
 | 3.4 Alternate speaker | 0.6B CustomVoice | `tts <model> "..." Ryan english` | Valid WAV (also used as reference for 3.5) |
 | 3.5 Voice clone CLI | 0.6B Base | `voice_clone <model> ref.wav "..." english "ref text"` | ICL mode, valid WAV |
 | 3.6 Voice clone API | 0.6B CustomVoice | `curl -d @clone_request.json` | HTTP 200, valid WAV, works without speaker encoder |
